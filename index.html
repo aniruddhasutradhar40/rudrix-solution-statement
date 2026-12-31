@@ -150,6 +150,7 @@ const RATIOS=[['Gross margin %',c=>pc(c.gross,c.revenue)],['Operating margin %',
 function table(head,cols,rows){return`<div class="card"><table><thead><tr><th>${head}</th>${cols.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(([l,v,t])=>`<tr class="${t?'tot':''}"><td>${l}</td>${v.map(x=>`<td>${typeof x==='string'?x:fmt(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`}
 const line=(l,ys,k,t)=>[l,ys.map(y=>y[k]),t];
 const check=ys=>['Balance check',ys.map(y=>Math.abs(y.ta-y.tle)<=Math.max(1,Math.abs(y.ta)*.0005)?'<span class="ok">✓ balanced</span>':`<span class="bad">off by ${fmt(y.ta-y.tle)}</span>`)];
+const unbal=ys=>ys.some(y=>Math.abs(y.ta-y.tle)>Math.max(1,Math.abs(y.ta)*.0005))?'<div class="note bad">Balance sheet does not balance, so the cash flow and closing cash may be wrong. Fix the figures first.</div>':'';
 const IS=ys=>[line('Revenue',ys,'revenue'),line('Cost of goods sold',ys,'cogs'),line('Gross profit',ys,'gross',1),line('Operating expenses',ys,'opex'),line('D&A',ys,'da'),line('Operating profit',ys,'op',1),line('Other income',ys,'otherInc'),line('Interest',ys,'interest'),line('Profit before tax',ys,'pbt'),line('Tax',ys,'tax'),line('Net income',ys,'ni',1)];
 const BS=ys=>[line('Cash',ys,'cash'),line('Receivables',ys,'rec'),line('Inventory',ys,'inv'),line('PP&amp;E',ys,'ppe'),line('Other assets',ys,'otherA'),line('Total assets',ys,'ta',1),line('Trade payables',ys,'pay'),line('Other current liabilities',ys,'otherCL'),line('Short-term debt',ys,'std'),line('Long-term debt',ys,'ltd'),line('Other liabilities',ys,'otherL'),line('Total liabilities',ys,'tl',1),line('Equity',ys,'equity'),line('Liabilities + equity',ys,'tle',1),check(ys)];
 const CF=f=>[line('Net income',f,'ni'),line('Add back D&A',f,'da'),line('Working capital &amp; other assets',f,'wc'),line('Cash from operations',f,'cfo',1),line('Capital expenditure (net)',f,'capex'),line('Change in debt',f,'dd'),line('Change in other liabilities',f,'ol'),line('Dividends &amp; equity movements',f,'eq'),line('Cash from financing',f,'cff',1),line('Net change in cash',f,'net'),line('Opening cash',f,'open'),line('Closing cash',f,'close',1)];
@@ -167,13 +168,13 @@ data(){return`<h1>Check the figures</h1><p class="mut">Automatic PDF reading can
 dash(){const y=S.d.map(calc),f=forecast(),all=[y[1],...f],lab=[S.years[1],'+1','+2','+3','+4','+5'],c=y[1];
  const k=[['Revenue',c.revenue],['Net income',c.ni],['Net margin %',pc(c.ni,c.revenue)],['Return on equity %',RATIOS[3][1](c)],['Current ratio',div(c.ca,c.cl)],['Debt to equity',RATIOS[8][1](c)]];
  return head('Dashboard')+`<div class="kpis">${k.map(([l,v])=>`<div class="card kpi"><span>${l}</span><strong>${fmt(v)}</strong></div>`).join('')}</div>
- <h2>Breakdown (${esc(S.years[1])})</h2><div class="grid"><div class="card">Costs and profit${donut([['Cost of goods',c.cogs],['Operating expenses',c.opex],['D&A',c.da],['Interest and tax',c.interest+c.tax],['Profit',c.ni]])}</div><div class="card">Assets${donut([['Cash',c.cash],['Receivables',c.rec],['Inventory',c.inv],['PP&E',c.ppe],['Other',c.otherA]])}</div></div>
+ <h2>Breakdown (${esc(S.years[1])})</h2><div class="grid"><div class="card">Costs and profit${donut([['Cost of goods',c.cogs],['Operating expenses',c.opex],['D&A',c.da],['Interest and tax',c.interest+c.tax],['Profit',c.ni]])}${c.ni<0||c.otherInc?`<div class="mut">Shares are of the slices shown, not of revenue. Other income: ${fmt(c.otherInc)} · Net income: ${fmt(c.ni)}</div>`:''}</div><div class="card">Assets${donut([['Cash',c.cash],['Receivables',c.rec],['Inventory',c.inv],['PP&E',c.ppe],['Other',c.otherA]])}</div></div>
  <h2>Actual and forecast (faded bars are projections)</h2><div class="grid">${[['Revenue','revenue','--c1'],['Net income','ni','--c2'],['Cash','cash','--c3']].map(([l,key,col])=>`<div class="card">${l}${bars([y[0][key],...all.map(a=>a[key])],[S.years[0],...lab],col)}</div>`).join('')}</div>`+tools},
-stmt(){const y=S.d.map(calc);return head('Statements')+`<h2>Income statement</h2>${table('',S.years,IS(y))}<h2>Balance sheet</h2>${table('',S.years,BS(y))}<h2>Cash flow (indirect, derived from the two balance sheets)</h2>${table('',[S.years[1]],CF([cashflow(y[0],y[1])]))}`+tools},
+stmt(){const y=S.d.map(calc);return head('Statements')+unbal(y)+`<h2>Income statement</h2>${table('',S.years,IS(y))}<h2>Balance sheet</h2>${table('',S.years,BS(y))}<h2>Cash flow (indirect, derived from the two balance sheets)</h2>${table('',[S.years[1]],CF([cashflow(y[0],y[1])]))}`+tools},
 model(){if(!assume)assume=defaults();return head('3-statement model')+`<h2>Assumptions (change any)</h2><div class="ass">${A.map(([k,l])=>`<label>${l}<input type="number" step="any" data-a="${k}" value="${assume[k]}"></label>`).join('')}</div><div class="row"><button class="btn alt" data-act="reset">Reset assumptions</button></div><div id="fc">${fcHtml()}</div>`+tools},
 ratio(){const y=S.d.map(calc);return head('Ratios')+'<br>'+table('Ratio',S.years,RATIOS.map(([l,f])=>[l,y.map(c=>{const v=f(c);return v==null||!isFinite(v)?'—':v.toFixed(Math.abs(v)<10?2:1)})]))+tools}};
 function fcHtml(){const f=forecast(),c=[1,2,3,4,5].map(i=>'Year +'+i);
- return(f.some(x=>x.cash<0)?'<div class="note bad">Cash goes negative: these assumptions need extra funding.</div>':'')+`<h2>Income statement</h2>${table('Forecast',c,IS(f))}<h2>Balance sheet</h2>${table('Forecast',c,BS(f))}<h2>Cash flow</h2>${table('Forecast',c,CF(f.map(x=>x.cf)))}`}
+ return unbal(S.d.map(calc))+(f.some(x=>x.cash<0)?'<div class="note bad">Cash goes negative: these assumptions need extra funding.</div>':'')+`<h2>Income statement</h2>${table('Forecast',c,IS(f))}<h2>Balance sheet</h2>${table('Forecast',c,BS(f))}<h2>Cash flow</h2>${table('Forecast',c,CF(f.map(x=>x.cf)))}`}
 function showCheck(){const e=$('#chk');if(!e)return;const y=S.d.map(calc);e.innerHTML=y.map((c,i)=>{const d=c.ta-c.tle;return`<div class="note">${esc(S.years[i])}: net income ${fmt(c.ni)} · total assets ${fmt(c.ta)} · ${check([c])[1][0]}</div>`}).join('')}
 const NAV=[['home','Home'],['data','Figures'],['dash','Dashboard'],['stmt','Statements'],['model','3-statement model'],['ratio','Ratios']];
 function render(){if(page!=='home'&&!S){page='home';msg='Load a report or the sample company first.'}
@@ -184,11 +185,12 @@ function csv(){const y=S.d.map(calc),f=forecast(),cols=[...S.years,'+1','+2','+3
  const q=s=>{s=String(s);if(/^[=+\-@]/.test(s)&&isNaN(Number(s)))s="'"+s;return'"'+s.replace(/"/g,'""')+'"'};
  const rows=[[S.name,S.unit],['Item',...cols]];
  [...IS(all),...BS(all).slice(0,-1)].forEach(([l,v])=>rows.push([l.replace(/&amp;/g,'&'),...v.map(n=>Math.round(n*100)/100)]));
+ rows.push(['Cash flow']);CF([{},cashflow(y[0],y[1]),...f.map(x=>x.cf)]).forEach(([l,v])=>rows.push([l.replace(/&amp;/g,'&'),...v.map(n=>Number.isFinite(n)?Math.round(n*100)/100:'')]));
  RATIOS.forEach(([l,fn])=>rows.push([l,...all.map(c=>{const v=fn(c);return v==null||!isFinite(v)?'':Math.round(v*100)/100})]));
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(q).join(',')).join('\r\n')],{type:'text/csv'}));a.download='rudrix-analysis.csv';a.click()}
 /* ---------- PDF reading ---------- */
-const PAT={revenue:[/^(net )?(revenue|turnover)\b(?!.*reserve)/,/^(net )?sales( revenue)?\b/],cogs:[/^cost of (goods sold|sales|revenue)/],admin:[/^(general and )?administrat/],sell:[/^(selling|marketing|distribution)/],opexT:[/^(total )?operating expenses/],da:[/^(add:? )?depreciation/],otherInc:[/^(other|non[- ]operating) income/],interest:[/^(finance (costs?|expenses?|charges)|interest expenses?|financial expenses?)/],tax:[/^(total )?(income tax|tax expense|provision for (income )?tax)/],
-cash:[/^cash and (cash equivalents|bank)/],rec:[/^(trade|accounts?)( and other)? receivables?/,/^sundry debtors/],inv:[/^inventor(y|ies)/,/^stocks?\b(?!.*(divid|exchange))/],ppe:[/^property,? plant (and|&) equipment/],pay:[/^(trade|accounts?)( and other)? payables?/,/^sundry creditors/],std:[/^short[- ]term (loans?|borrowings?|debt)/,/^current (portion|maturity) of/],ltd:[/^long[- ]term (loans?|borrowings?|debt)/],
+const PAT={revenue:[/^(net )?(revenue|turnover)\b(?!.*reserve)/,/^(net )?sales( revenue)?\b/],cogs:[/^cost of (goods sold|sales|revenue)/],admin:[/^(general and )?administrat/],sell:[/^(selling|marketing)/],opexT:[/^(total )?operating expenses/],da:[/^(add:? )?depreciation/],otherInc:[/^(other|non[- ]operating) income/],interest:[/^(finance (costs?|expenses?|charges)|interest expenses?|financial expenses?)/],tax:[/^(total )?(income tax|tax expense|provision for (income )?tax)/],
+cash:[/^cash and (cash equivalents|bank)/],rec:[/^(trade|accounts?)( and other)? receivables?/,/^sundry debtors/],inv:[/^inventor(y|ies)/,/^stocks?\b(?!.*(divid|exchange))/],ppe:[/^property,? plant (and|&) equipment/],pay:[/^(trade|accounts?)( and other)? payables?/,/^sundry creditors/],std:[/^short[- ]term (loans?|borrowings?|debt)/],curLtd:[/^current (portion|maturity) of/],dist:[/^distribution/],opP:[/^(operating (profit|income|loss)|(profit|loss).{0,9}from operations)/],pbt:[/^(net )?(profit|income|loss).{0,12}before (income )?tax/],npat:[/^(net )?(profit|income|loss)( ?\/? ?\(loss\))? (after (income )?tax|for the (year|period))/,/^net (profit|income|loss)\b(?!.*before)/],ltd:[/^long[- ]term (loans?|borrowings?|debt)/],
 TA:[/^total assets/],TCL:[/^total current liabilities/],TL:[/^total liabilities\b(?!.*equity)/],equity:[/^total (shareholders'? ?|owners'? ?)?equity\b(?!.*liabilit)/,/^(total )?(shareholders|stockholders)['’]? equity/]};
 function parseLines(lines){const got={},at={},num=/\(\s*-?[\d,]+(\.\d+)?\s*\)|(?<![\w.])-?\d[\d,]*(\.\d+)?(?![\w%])|(?<=\s)[-–—](?=\s|$)/g;let swap=false,years=null,unit='';
  for(const raw of lines){const low=raw.toLowerCase();
@@ -202,17 +204,30 @@ function parseLines(lines){const got={},at={},num=/\(\s*-?[\d,]+(\.\d+)?\s*\)|(?
    const val=s=>{if(/^[-–—]$/.test(s))return 0;const v=parseFloat(s.replace(/[(),\s]/g,''));return s[0]==='('?-v:v};
    const pair=[val(n[0]),val(n[1])];got[k]={v:swap?pair:[pair[1],pair[0]],line:raw};at[k]=rank}}
  return{got,years,unit}}
-function build(p,name){const g=p.got,d=[{},{}];src={};const abs=['cogs','admin','sell','opexT','da','interest','tax'];
- for(const i of[0,1]){const v=k=>g[k]?(abs.includes(k)?Math.abs(g[k].v[i]):g[k].v[i]):0;
-  KEYS.forEach(k=>d[i][k]=v(k));let ox=g.opexT?v('opexT'):v('admin')+v('sell');d[i].opex=ox>v('da')?ox-v('da'):ox;
+function build(p,name){const g=p.got,d=[{},{}];src={};let daUnsure=false,taxUnsure=false;const abs=['cogs','admin','sell','opexT','da','interest','tax'];
+ for(const i of[0,1]){const v=k=>g[k]?(abs.includes(k)||k==='dist'||k==='curLtd'?Math.abs(g[k].v[i]):g[k].v[i]):0;
+  KEYS.forEach(k=>d[i][k]=v(k));d[i].std=v('std')+v('curLtd');
+  let ox=g.opexT?v('opexT'):v('admin')+v('sell')+v('dist');
+  const near=(a,b)=>Math.abs(a-b)<=Math.max(1,Math.abs(b)*.005);
+  let sep=false,known=false;
+  if(g.opP){const gp=v('revenue')-v('cogs'),op=g.opP.v[i],oi=v('otherInc'),fits=x=>near(x,op)||near(x+oi,op);
+   if(fits(gp-ox)){known=true}else if(fits(gp-ox-v('da'))){sep=true;known=true}}
+  if(g.da&&!known)daUnsure=true;
+  d[i].opex=!sep&&ox>v('da')?ox-v('da'):ox;
+  if(g.tax){const label=g.tax.line.toLowerCase();
+   const t=g.pbt&&g.npat?g.pbt.v[i]-g.npat.v[i]:null;
+   if(t!=null&&near(Math.abs(t),v('tax')))d[i].tax=t;
+   else if(/credit|benefit/.test(label)){if(!/expense|charge/.test(label))d[i].tax=-g.tax.v[i];taxUnsure=true}}
   if(g.TA)d[i].otherA=v('TA')-(v('cash')+v('rec')+v('inv')+v('ppe'));
-  if(g.TCL)d[i].otherCL=v('TCL')-v('pay')-v('std');
+  if(g.TCL)d[i].otherCL=v('TCL')-v('pay')-d[i].std;
   const tl=g.TL?v('TL'):(g.TA&&g.equity?v('TA')-v('equity'):null);
-  if(tl!=null)d[i].otherL=tl-v('pay')-d[i].otherCL-v('std')-v('ltd')}
+  if(tl!=null)d[i].otherL=tl-v('pay')-d[i].otherCL-d[i].std-v('ltd')}
  KEYS.forEach(k=>{if(g[k])src[k]=g[k].line});
- if(g.opexT||g.admin||g.sell)src.opex=(g.opexT||g.admin||g.sell).line+' (D&A removed)';
+ const ol=g.opexT?[g.opexT]:[g.admin,g.sell,g.dist].filter(Boolean);if(ol.length)src.opex=ol.map(x=>x.line).join(' + ')+' (excl. D&A)';
+ const sl=[g.std,g.curLtd].filter(Boolean);if(sl.length)src.std=sl.map(x=>x.line).join(' + ');
  if(g.TA)src.otherA='Total assets minus items above';if(g.TCL)src.otherCL='Total current liabilities minus items above';if(g.TL||(g.TA&&g.equity))src.otherL='Total liabilities minus items above';
- return{name,unit:p.unit?'Unit: '+p.unit:'Set currency and unit',years:p.years||['Previous','Current'],d}}
+ const warn=(daUnsure?' Check D&A: could not tell whether operating expenses include it. If it is a separate line, add it back to operating expenses.':'')+(taxUnsure?' Check the sign of income tax: a tax credit must be negative.':'');
+ return{warn,name,unit:p.unit?'Unit: '+p.unit:'Set currency and unit',years:p.years||['Previous','Current'],d}}
 async function readPdf(file){try{msg='Reading PDF…';render();
  const doc=await pdfjsLib.getDocument({data:await file.arrayBuffer(),isEvalSupported:false}).promise,lines=[];
  for(let n=1;n<=doc.numPages;n++){const t=await(await doc.getPage(n)).getTextContent(),rows=[];
@@ -220,7 +235,7 @@ async function readPdf(file){try{msg='Reading PDF…';render();
   rows.sort((a,b)=>b.y-a.y).forEach(r=>lines.push(r.c.sort((a,b)=>a[0]-b[0]).map(c=>c[1]).join(' ')))}
  const p=parseLines(lines),n=Object.keys(p.got).length;
  if(!n){msg=lines.length<5?'No text found. This looks like a scanned PDF, which this tool cannot read. Use "Type figures manually".':'No statement lines were recognised. Use "Type figures manually".';return render()}
- load(build(p,file.name.replace(/\.pdf$/i,'')));msg=`Matched ${n} line items. Empty or zero fields were not found, so fill them in.`;page='data';render()
+ const{warn,...built}=build(p,file.name.replace(/\.pdf$/i,''));load(built);msg=`Matched ${n} line items. Empty or zero fields were not found, so fill them in.${warn}`;page='data';render()
 }catch(e){msg='Could not open this PDF (it may be damaged or password protected).';page='home';render()}}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-go],[data-act]');if(!b)return;const a=b.dataset.act;
  if(b.dataset.go){page=b.dataset.go;if(page!=='data')msg='';return render()}
